@@ -9,7 +9,8 @@ using Towerslop.Turrets;
 namespace Towerslop.UI
 {
     /// <summary>
-    /// Runtime-built touch UI: turret buttons, selection panel with Delete, hints.
+    /// Runtime-built touch UI: stats, pause/speed, turret buttons, selection
+    /// panel, start-wave button, hints, toasts and the game-over overlay.
     /// Shows information and sends player actions; knows nothing about combat.
     /// </summary>
     public sealed class GameHud : MonoBehaviour
@@ -17,20 +18,34 @@ namespace Towerslop.UI
         public event Action<TurretInfo> TurretButtonPressed;
         public event Action CancelPressed;
         public event Action DeletePressed;
+        public event Action StartWavePressed;
+        public event Action PausePressed;
+        public event Action SpeedPressed;
+        public event Action RestartPressed;
 
         static readonly Color PanelColor = new Color(0.05f, 0.07f, 0.11f, 0.88f);
         static readonly Color FrameIdle = new Color(0.14f, 0.16f, 0.21f, 1f);
         static readonly Color FrameActive = new Color(1f, 0.85f, 0.3f, 1f);
+        static readonly Color SmallButtonColor = new Color(0.2f, 0.24f, 0.32f, 1f);
+        static readonly Color StartWaveColor = new Color(0.24f, 0.62f, 0.33f, 1f);
+        static readonly Color DeleteColor = new Color(0.78f, 0.24f, 0.2f, 1f);
 
         readonly Dictionary<TurretInfo, Image> _frames = new Dictionary<TurretInfo, Image>();
+        readonly Dictionary<TurretInfo, Image> _fills = new Dictionary<TurretInfo, Image>();
+        readonly List<RectTransform> _uiRects = new List<RectTransform>();
+
         Font _font;
-        RectTransform _bottomBar;
         RectTransform _selectionPanel;
         GameObject _cancelButton;
+        GameObject _gameOverPanel;
+        Text _stats;
         Text _hint;
         Text _toast;
         Text _selectionName;
         Text _selectionRange;
+        Text _pauseLabel;
+        Text _speedLabel;
+        Text _gameOverSubtitle;
         float _toastHideTime;
 
         public void Build()
@@ -50,26 +65,24 @@ namespace Towerslop.UI
             scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<GraphicRaycaster>();
 
+            BuildStats(canvasGo.transform);
+            BuildTopRightButtons(canvasGo.transform);
             BuildBottomBar(canvasGo.transform);
             BuildSelectionPanel(canvasGo.transform);
+            BuildStartWaveButton(canvasGo.transform);
             BuildHintAndToast(canvasGo.transform);
+            BuildGameOverPanel(canvasGo.transform);
         }
 
         /// <summary>True when a tap at this screen point lands on a HUD element.</summary>
         public bool IsScreenPointOverUi(Vector2 screenPosition)
         {
-            if (_bottomBar != null &&
-                RectTransformUtility.RectangleContainsScreenPoint(_bottomBar, screenPosition, null))
+            for (int i = 0; i < _uiRects.Count; i++)
             {
-                return true;
+                var rect = _uiRects[i];
+                if (rect == null || !rect.gameObject.activeInHierarchy) continue;
+                if (RectTransformUtility.RectangleContainsScreenPoint(rect, screenPosition, null)) return true;
             }
-
-            if (_selectionPanel != null && _selectionPanel.gameObject.activeInHierarchy &&
-                RectTransformUtility.RectangleContainsScreenPoint(_selectionPanel, screenPosition, null))
-            {
-                return true;
-            }
-
             return false;
         }
 
@@ -84,6 +97,30 @@ namespace Towerslop.UI
             _toastHideTime = Time.unscaledTime + 1.5f;
         }
 
+        public void SetStats(int lives, int money, int wave)
+        {
+            _stats.text =
+                "<color=#FF8A80>Lives " + lives + "</color>    " +
+                "<color=#FFD54A>$" + money + "</color>    " +
+                "Wave " + wave;
+
+            foreach (var pair in _fills)
+            {
+                var info = pair.Key;
+                pair.Value.color = money >= info.Cost ? info.Color : Dim(info.Color);
+            }
+        }
+
+        public void SetPaused(bool paused) => _pauseLabel.text = paused ? "Resume" : "Pause";
+
+        public void SetFast(bool fast) => _speedLabel.text = fast ? "2x" : "1x";
+
+        public void ShowGameOver(int waveReached)
+        {
+            _gameOverSubtitle.text = "Reached wave " + waveReached;
+            _gameOverPanel.SetActive(true);
+        }
+
         public void SetBuildMode(TurretInfo active)
         {
             foreach (var pair in _frames)
@@ -96,7 +133,7 @@ namespace Towerslop.UI
         public void ShowSelection(TurretInfo info)
         {
             _selectionName.text = info.Name;
-            _selectionRange.text = "Range: " + info.Range.ToString("0.#") + " squares";
+            _selectionRange.text = "Damage " + info.Damage.ToString("0.#") + "    Range " + info.Range.ToString("0.#");
             _selectionPanel.gameObject.SetActive(true);
         }
 
@@ -111,6 +148,34 @@ namespace Towerslop.UI
             _toast.color = color;
         }
 
+        void BuildStats(Transform parent)
+        {
+            _stats = MakeText(parent, "", 32, Color.white, TextAnchor.MiddleLeft);
+            _stats.fontStyle = FontStyle.Bold;
+            var rect = _stats.rectTransform;
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(0f, 1f);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(18f, -12f);
+            rect.sizeDelta = new Vector2(1100f, 48f);
+            AddOutline(_stats, 1.5f);
+        }
+
+        void BuildTopRightButtons(Transform parent)
+        {
+            var pause = MakeButton(parent, "Pause", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-16f, -16f), new Vector2(150f, 78f), SmallButtonColor, "Pause", 26,
+                () => PausePressed?.Invoke());
+            _pauseLabel = pause.GetComponentInChildren<Text>();
+            _uiRects.Add(pause);
+
+            var speed = MakeButton(parent, "Speed", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-178f, -16f), new Vector2(130f, 78f), SmallButtonColor, "1x", 26,
+                () => SpeedPressed?.Invoke());
+            _speedLabel = speed.GetComponentInChildren<Text>();
+            _uiRects.Add(speed);
+        }
+
         void BuildBottomBar(Transform parent)
         {
             var bar = NewRect("BottomBar", parent);
@@ -121,7 +186,7 @@ namespace Towerslop.UI
             bar.sizeDelta = new Vector2(0f, 170f);
             var background = bar.gameObject.AddComponent<Image>();
             background.color = PanelColor;
-            _bottomBar = bar;
+            _uiRects.Add(bar);
 
             var row = NewRect("TurretButtons", bar);
             row.anchorMin = new Vector2(0f, 0f);
@@ -137,7 +202,7 @@ namespace Towerslop.UI
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
 
-            foreach (var info in TurretCatalog.All)
+            foreach (var info in TurretCatalog.Buildable)
             {
                 var frame = NewRect("Turret " + info.Name, row);
                 var frameImage = frame.gameObject.AddComponent<Image>();
@@ -166,21 +231,12 @@ namespace Towerslop.UI
                 label.fontStyle = FontStyle.Bold;
 
                 _frames[info] = frameImage;
+                _fills[info] = fillImage;
             }
 
-            var cancel = NewRect("Cancel", bar);
-            cancel.anchorMin = new Vector2(1f, 0.5f);
-            cancel.anchorMax = new Vector2(1f, 0.5f);
-            cancel.pivot = new Vector2(1f, 0.5f);
-            cancel.anchoredPosition = new Vector2(-16f, 0f);
-            cancel.sizeDelta = new Vector2(164f, 120f);
-            var cancelImage = cancel.gameObject.AddComponent<Image>();
-            cancelImage.color = new Color(0.55f, 0.18f, 0.18f, 1f);
-            var cancelButton = cancel.gameObject.AddComponent<Button>();
-            cancelButton.targetGraphic = cancelImage;
-            cancelButton.onClick.AddListener(() => CancelPressed?.Invoke());
-            var cancelLabel = MakeText(cancel, "Cancel", 28, Color.white, TextAnchor.MiddleCenter);
-            cancelLabel.fontStyle = FontStyle.Bold;
+            var cancel = MakeButton(bar, "Cancel", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(-16f, 0f), new Vector2(164f, 120f), DeleteColor, "Cancel", 28,
+                () => CancelPressed?.Invoke());
             _cancelButton = cancel.gameObject;
             _cancelButton.SetActive(false);
         }
@@ -191,11 +247,12 @@ namespace Towerslop.UI
             panel.anchorMin = new Vector2(1f, 0f);
             panel.anchorMax = new Vector2(1f, 0f);
             panel.pivot = new Vector2(1f, 0f);
-            panel.anchoredPosition = new Vector2(-16f, 190f);
+            panel.anchoredPosition = new Vector2(-16f, 300f);
             panel.sizeDelta = new Vector2(360f, 260f);
             var background = panel.gameObject.AddComponent<Image>();
             background.color = PanelColor;
             _selectionPanel = panel;
+            _uiRects.Add(panel);
 
             _selectionName = MakeText(panel, "Turret", 32, Color.white, TextAnchor.MiddleCenter);
             _selectionName.fontStyle = FontStyle.Bold;
@@ -206,7 +263,7 @@ namespace Towerslop.UI
             nameRect.anchoredPosition = new Vector2(0f, -16f);
             nameRect.sizeDelta = new Vector2(0f, 44f);
 
-            _selectionRange = MakeText(panel, "Range", 24, new Color(0.8f, 0.84f, 0.9f), TextAnchor.MiddleCenter);
+            _selectionRange = MakeText(panel, "", 24, new Color(0.8f, 0.84f, 0.9f), TextAnchor.MiddleCenter);
             var rangeRect = _selectionRange.rectTransform;
             rangeRect.anchorMin = new Vector2(0f, 1f);
             rangeRect.anchorMax = new Vector2(1f, 1f);
@@ -214,21 +271,19 @@ namespace Towerslop.UI
             rangeRect.anchoredPosition = new Vector2(0f, -64f);
             rangeRect.sizeDelta = new Vector2(0f, 32f);
 
-            var delete = NewRect("Delete", panel);
-            delete.anchorMin = new Vector2(0f, 0f);
-            delete.anchorMax = new Vector2(1f, 0f);
-            delete.pivot = new Vector2(0.5f, 0f);
-            delete.anchoredPosition = new Vector2(0f, 14f);
-            delete.sizeDelta = new Vector2(-28f, 84f);
-            var deleteImage = delete.gameObject.AddComponent<Image>();
-            deleteImage.color = new Color(0.78f, 0.24f, 0.2f, 1f);
-            var deleteButton = delete.gameObject.AddComponent<Button>();
-            deleteButton.targetGraphic = deleteImage;
-            deleteButton.onClick.AddListener(() => DeletePressed?.Invoke());
-            var deleteLabel = MakeText(delete, "Delete", 30, Color.white, TextAnchor.MiddleCenter);
-            deleteLabel.fontStyle = FontStyle.Bold;
+            MakeButton(panel, "Delete", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 14f), new Vector2(-28f, 84f), DeleteColor, "Delete", 30,
+                () => DeletePressed?.Invoke());
 
             panel.gameObject.SetActive(false);
+        }
+
+        void BuildStartWaveButton(Transform parent)
+        {
+            var button = MakeButton(parent, "StartWave", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-16f, 186f), new Vector2(240f, 96f), StartWaveColor, "Start wave", 30,
+                () => StartWavePressed?.Invoke());
+            _uiRects.Add(button);
         }
 
         void BuildHintAndToast(Transform parent)
@@ -253,6 +308,43 @@ namespace Towerslop.UI
             AddOutline(_toast, 2f);
         }
 
+        void BuildGameOverPanel(Transform parent)
+        {
+            var panel = NewRect("GameOver", parent);
+            panel.anchorMin = Vector2.zero;
+            panel.anchorMax = Vector2.one;
+            panel.offsetMin = Vector2.zero;
+            panel.offsetMax = Vector2.zero;
+            var background = panel.gameObject.AddComponent<Image>();
+            background.color = new Color(0.02f, 0.03f, 0.05f, 0.82f);
+            _uiRects.Add(panel);
+
+            var title = MakeText(panel, "Game over", 84, new Color(1f, 0.42f, 0.38f), TextAnchor.MiddleCenter);
+            title.fontStyle = FontStyle.Bold;
+            var titleRect = title.rectTransform;
+            titleRect.anchorMin = new Vector2(0.5f, 0.5f);
+            titleRect.anchorMax = new Vector2(0.5f, 0.5f);
+            titleRect.pivot = new Vector2(0.5f, 0.5f);
+            titleRect.anchoredPosition = new Vector2(0f, 120f);
+            titleRect.sizeDelta = new Vector2(1200f, 110f);
+            AddOutline(title, 2f);
+
+            _gameOverSubtitle = MakeText(panel, "", 36, new Color(0.85f, 0.88f, 0.92f), TextAnchor.MiddleCenter);
+            var subtitleRect = _gameOverSubtitle.rectTransform;
+            subtitleRect.anchorMin = new Vector2(0.5f, 0.5f);
+            subtitleRect.anchorMax = new Vector2(0.5f, 0.5f);
+            subtitleRect.pivot = new Vector2(0.5f, 0.5f);
+            subtitleRect.anchoredPosition = new Vector2(0f, 30f);
+            subtitleRect.sizeDelta = new Vector2(1200f, 50f);
+
+            MakeButton(panel, "Restart", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -80f), new Vector2(320f, 100f), StartWaveColor, "Restart", 34,
+                () => RestartPressed?.Invoke());
+
+            _gameOverPanel = panel.gameObject;
+            _gameOverPanel.SetActive(false);
+        }
+
         void AddOutline(Text text, float distance)
         {
             var outline = text.gameObject.AddComponent<Outline>();
@@ -269,11 +361,35 @@ namespace Towerslop.UI
             module.AssignDefaultActions();
         }
 
+        static Color Dim(Color color) => new Color(color.r * 0.42f, color.g * 0.42f, color.b * 0.42f, 1f);
+
         static RectTransform NewRect(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
             var rect = (RectTransform)go.transform;
             rect.SetParent(parent, false);
+            return rect;
+        }
+
+        RectTransform MakeButton(Transform parent, string name,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+            Vector2 position, Vector2 size, Color color, string labelText, int fontSize, Action onClick)
+        {
+            var rect = NewRect(name, parent);
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.pivot = pivot;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+
+            var image = rect.gameObject.AddComponent<Image>();
+            image.color = color;
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.onClick.AddListener(() => onClick());
+
+            var label = MakeText(rect, labelText, fontSize, Color.white, TextAnchor.MiddleCenter);
+            label.fontStyle = FontStyle.Bold;
             return rect;
         }
 

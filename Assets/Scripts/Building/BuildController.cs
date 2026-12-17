@@ -1,6 +1,9 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using Towerslop.Core;
+using Towerslop.Enemies;
 using Towerslop.Map;
+using Towerslop.Pathfinding;
 using Towerslop.Turrets;
 using Towerslop.UI;
 using Towerslop.Visuals;
@@ -21,6 +24,9 @@ namespace Towerslop.Building
         GridView _view;
         GameHud _hud;
         Camera _cam;
+        Pathfinder _pathfinder;
+        EnemySpawner _spawner;
+        Economy _economy;
         Transform _towerRoot;
 
         RangeRing _pendingRing;
@@ -32,12 +38,15 @@ namespace Towerslop.Building
         Vector2Int? _pending;
         PlacedTurret _selected;
 
-        public void Init(MapGrid grid, GridView view, GameHud hud, Camera cam)
+        public void Init(MapGrid grid, GridView view, GameHud hud, Camera cam, Pathfinder pathfinder, EnemySpawner spawner, Economy economy)
         {
             _grid = grid;
             _view = view;
             _hud = hud;
             _cam = cam;
+            _pathfinder = pathfinder;
+            _spawner = spawner;
+            _economy = economy;
 
             _towerRoot = new GameObject("Towers").transform;
 
@@ -78,9 +87,10 @@ namespace Towerslop.Building
                     return;
                 }
 
-                if (MapGrid.IsEntranceOrExit(cell))
+                if (!CanPlace(cell, out var reason))
                 {
-                    _hud.ShowMessage("Entrance and exit cannot be built on");
+                    _hud.ShowMessage(reason);
+                    if (_pending == cell) ClearPending();
                     return;
                 }
 
@@ -99,7 +109,7 @@ namespace Towerslop.Building
             if (_buildType == null || !_pending.HasValue || overUi) return;
             if (!TryGetCell(screenPosition, out var cell)) return;
             if (cell == _pending.Value) return;
-            if (_grid.GetTower(cell) != null || MapGrid.IsEntranceOrExit(cell)) return;
+            if (!CanPlace(cell, out _)) return;
             SetPending(cell);
         }
 
@@ -162,9 +172,15 @@ namespace Towerslop.Building
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
 
+            const int level = 0;
             var turret = go.AddComponent<PlacedTurret>();
-            turret.Init(info, cell);
-            _grid.SetTower(cell, turret);
+            turret.Init(info, cell, level);
+            _grid.SetTower(cell, turret, level);
+
+            go.AddComponent<TurretBehaviour>().Init(info, _spawner);
+            _economy.TrySpend(info.Cost);
+
+            _pathfinder.Recompute();
 
             ClearPending();
             _hud.ShowMessage(info.Name + " built");
@@ -195,10 +211,70 @@ namespace Towerslop.Building
             if (_selected == null) return;
 
             var removed = _selected;
-            _grid.SetTower(removed.Cell, null);
+            _grid.SetTower(removed.Cell, null, removed.Level);
             Destroy(removed.gameObject);
+            _pathfinder.Recompute();
             Deselect();
             _hud.ShowMessage(removed.Info.Name + " removed");
+        }
+
+        // --- Placement rules ------------------------------------------------
+
+        /// <summary>
+        /// The rules from the plan: no entrance/exit, one tower per square,
+        /// no square an enemy is in or entering, the route must stay open,
+        /// and no enemy on the map may be trapped.
+        /// </summary>
+        bool CanPlace(Vector2Int cell, out string reason)
+        {
+            reason = null;
+
+            if (MapGrid.IsEntranceOrExit(cell))
+            {
+                reason = "Entrance and exit cannot be built on";
+                return false;
+            }
+
+            if (_grid.GetTower(cell) != null)
+            {
+                reason = "Square is occupied";
+                return false;
+            }
+
+            for (int i = 0; i < _spawner.Alive.Count; i++)
+            {
+                var enemy = _spawner.Alive[i];
+                if (enemy.Node.Cell == cell || enemy.NextNode?.Cell == cell)
+                {
+                    reason = "An enemy is in the way";
+                    return false;
+                }
+            }
+
+            if (!_economy.CanAfford(_buildType.Cost))
+            {
+                reason = "Not enough money";
+                return false;
+            }
+
+            var trial = _pathfinder.TrialBlock(cell, 0);
+            if (trial.DistanceAt(_grid.EntranceNode) == Pathfinder.Unreachable)
+            {
+                reason = "That would seal off the route to the exit";
+                return false;
+            }
+
+            for (int i = 0; i < _spawner.Alive.Count; i++)
+            {
+                var enemy = _spawner.Alive[i];
+                if (trial.DistanceAt(enemy.Node) == Pathfinder.Unreachable)
+                {
+                    reason = "That would trap an enemy";
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // --- Helpers -------------------------------------------------------

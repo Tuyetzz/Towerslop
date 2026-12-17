@@ -1,38 +1,50 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 using Towerslop.Building;
 using Towerslop.CameraControl;
+using Towerslop.Core;
+using Towerslop.Enemies;
 using Towerslop.Input;
 using Towerslop.Map;
+using Towerslop.Pathfinding;
 using Towerslop.UI;
+using Towerslop.Visuals;
+using Towerslop.Waves;
 
 namespace Towerslop
 {
     /// <summary>
-    /// Creates the whole game after the scene loads, so the scene stays empty
-    /// and everything is built from code for the prototype phase.
+    /// Creates the whole game after each scene load, so the scene stays empty
+    /// and everything is built from code for the prototype phase. Reacting to
+    /// sceneLoaded (not RuntimeInitializeOnLoadMethod) means Restart via a
+    /// scene reload builds a fresh game.
     /// </summary>
     public sealed class GameRoot : MonoBehaviour
     {
-        static GameRoot _created;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Bootstrap()
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Install()
         {
-            if (_created != null) return;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (FindAnyObjectByType<GameRoot>() != null) return;
             var go = new GameObject("Towerslop");
-            _created = go.AddComponent<GameRoot>();
+            go.AddComponent<GameRoot>();
         }
 
         void Awake()
         {
-            if (_created == null) _created = this;
-
+            Time.timeScale = 1f;
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
             SetupLighting();
 
+            var economy = new Economy();
             var grid = new MapGrid();
 
             var view = gameObject.AddComponent<GridView>();
@@ -54,11 +66,23 @@ namespace Towerslop
             var hud = hudGo.AddComponent<GameHud>();
             hud.Build();
 
+            var pathfinder = new Pathfinder(grid);
+
+            var pathLine = gameObject.AddComponent<PathLine>();
+            pathLine.Init(grid, pathfinder);
+
+            var spawnerGo = new GameObject("Enemies");
+            var spawner = spawnerGo.AddComponent<EnemySpawner>();
+            spawner.Init(pathfinder, grid);
+
+            var waves = gameObject.AddComponent<WaveManager>();
+            waves.Init(spawner);
+
             var input = gameObject.AddComponent<TouchInput>();
             input.IsOverUi = hud.IsScreenPointOverUi;
 
             var build = gameObject.AddComponent<BuildController>();
-            build.Init(grid, view, hud, cam);
+            build.Init(grid, view, hud, cam, pathfinder, spawner, economy);
 
             input.Tap += build.OnTap;
             input.Hover += build.OnHover;
@@ -69,6 +93,75 @@ namespace Towerslop
             hud.TurretButtonPressed += build.ToggleBuildType;
             hud.CancelPressed += build.CancelBuild;
             hud.DeletePressed += build.DeleteSelected;
+
+            hud.StartWavePressed += () =>
+            {
+                int bonus = waves.StartNextWave();
+                if (bonus > 0)
+                {
+                    economy.Add(bonus);
+                    hud.ShowMessage("Early start bonus +$" + bonus);
+                }
+            };
+
+            bool paused = false;
+            bool fast = false;
+            void ApplyTimeScale() => Time.timeScale = paused ? 0f : (fast ? 2f : 1f);
+
+            hud.PausePressed += () =>
+            {
+                paused = !paused;
+                ApplyTimeScale();
+                hud.SetPaused(paused);
+            };
+
+            hud.SpeedPressed += () =>
+            {
+                fast = !fast;
+                ApplyTimeScale();
+                hud.SetFast(fast);
+            };
+
+            hud.RestartPressed += Restart;
+
+            spawner.EnemyKilled += killed => economy.Add(killed.Reward);
+            spawner.EnemyEscaped += escaped =>
+            {
+                economy.LoseLife(escaped.LivesCost);
+                hud.ShowMessage("An enemy escaped");
+            };
+
+            waves.WaveStarted += wave =>
+            {
+                hud.ShowMessage("Wave " + wave);
+                hud.SetStats(economy.Lives, economy.Money, wave);
+            };
+
+            waves.WaveCleared += wave =>
+            {
+                if (wave == 10) hud.ShowMessage("You survived wave 10!");
+            };
+
+            economy.Changed += () =>
+            {
+                hud.SetStats(economy.Lives, economy.Money, waves.Wave);
+                if (economy.IsGameOver)
+                {
+                    waves.StopForGameOver();
+                    hud.ShowGameOver(waves.Wave);
+                }
+            };
+
+            hud.SetStats(economy.Lives, economy.Money, 0);
+            hud.SetPaused(false);
+            hud.SetFast(false);
+        }
+
+        static void Restart()
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
+            else SceneManager.LoadScene(scene.name);
         }
 
         static void SetupLighting()

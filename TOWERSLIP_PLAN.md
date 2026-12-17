@@ -2,6 +2,8 @@
 
 A simple, original 3D tower defense game for Android, made for one player to waste time on. No ads, no accounts, no wait timers.
 
+Code structure and how things work: see [ARCHITECTURE.md](ARCHITECTURE.md).
+
 **Current focus:** make the battle fun. Everything else waits.
 
 ## 1. Locked decisions
@@ -173,8 +175,8 @@ Do not start the next one until the current one passes.
 | # | Build | Done when |
 |---|---|---|
 | 1 | ~~Empty 3D project, then a throwaway stress test with cubes~~ | ✅ Done — 30 fps verified on phone |
-| 2 | Grid, camera, tap to place | Placing feels accurate with a finger |
-| 3 | Pathfinding and one enemy | The enemy reroutes and can never be trapped |
+| 2 | ~~Grid, camera, tap to place~~ | ✅ Done — placing feels accurate with a finger |
+| 3 | ~~Pathfinding and one enemy~~ | ✅ Done — enemy reroutes and can never be trapped |
 | 4 | Machine gun, health, money, lives, 10 waves | **It is fun with cubes only** |
 | 5 | Other turrets, enemies, upgrades, selling | Every turret has a reason to be used |
 | 6 | 30 waves, endless, saving | A full run works from start to finish |
@@ -216,7 +218,7 @@ The loop: the town makes units, units go to battle, battle earns parts, parts gr
 
 ## 12. Still to decide
 
-None of these block milestone 2.
+None of these block milestone 3.
 
 1. Can turrets be built during a wave? Current plan: yes.
 2. Does map 2 need to be unlocked? Current plan: no, both are open.

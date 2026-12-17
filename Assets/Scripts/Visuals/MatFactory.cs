@@ -51,5 +51,18 @@ namespace Towerslop.Visuals
             var m = new Material(_lineBase) { color = color };
             return m;
         }
+
+        /// <summary>Flat unlit material for custom meshes (path dots and arrows).</summary>
+        public static Material UnlitFlat(Color color, bool doubleSided)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+
+            var m = new Material(shader) { name = "UnlitFlat" };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", color);
+            if (doubleSided && m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f); // 0 = render both faces
+            return m;
+        }
     }
 }
