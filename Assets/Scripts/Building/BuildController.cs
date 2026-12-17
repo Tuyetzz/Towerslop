@@ -218,6 +218,22 @@ namespace Towerslop.Building
             _hud.ShowMessage(removed.Info.Name + " removed");
         }
 
+        /// <summary>Admin tool: remove every built turret and recompute routes.</summary>
+        public void DeleteAllTurrets()
+        {
+            Deselect();
+
+            var towers = new System.Collections.Generic.List<PlacedTurret>(_grid.AllTowers());
+            foreach (var tower in towers)
+            {
+                _grid.SetTower(tower.Cell, null, tower.Level);
+                Destroy(tower.gameObject);
+            }
+
+            _pathfinder.Recompute();
+            _hud.ShowMessage(towers.Count + " turrets removed");
+        }
+
         // --- Placement rules ------------------------------------------------
 
         /// <summary>

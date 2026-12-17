@@ -49,6 +49,15 @@ namespace Towerslop.Enemies
             walker.Init(_pathfinder, _grid.EntranceNode, maxHealth, reward, livesCost);
         }
 
+        /// <summary>Admin tool: kill every enemy currently on the map.</summary>
+        public void KillAll()
+        {
+            for (int i = _alive.Count - 1; i >= 0; i--)
+            {
+                _alive[i].TakeDamage(float.MaxValue);
+            }
+        }
+
         void HandleEscaped(EnemyWalker walker)
         {
             Remove(walker);

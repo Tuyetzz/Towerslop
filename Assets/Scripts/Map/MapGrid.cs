@@ -55,5 +55,21 @@ namespace Towerslop.Map
         {
             if (InBounds(cell) && InLevel(level)) _towers[level, cell.x, cell.y] = turret;
         }
+
+        /// <summary>Every tower currently on the board. Used by admin tools.</summary>
+        public IEnumerable<PlacedTurret> AllTowers()
+        {
+            for (int level = 0; level < LevelCount; level++)
+            {
+                for (int x = 0; x < Width; x++)
+                {
+                    for (int y = 0; y < Height; y++)
+                    {
+                        var tower = _towers[level, x, y];
+                        if (tower != null) yield return tower;
+                    }
+                }
+            }
+        }
     }
 }

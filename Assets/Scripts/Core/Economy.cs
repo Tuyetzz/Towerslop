@@ -46,5 +46,12 @@ namespace Towerslop.Core
             Lives = Math.Max(0, Lives - amount);
             Changed?.Invoke();
         }
+
+        /// <summary>Admin tool: set the life total directly (0 ends the run).</summary>
+        public void SetLives(int lives)
+        {
+            Lives = Math.Max(0, lives);
+            Changed?.Invoke();
+        }
     }
 }

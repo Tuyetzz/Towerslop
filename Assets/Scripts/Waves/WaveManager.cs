@@ -54,6 +54,32 @@ namespace Towerslop.Waves
             _remainingToSpawn = 0;
         }
 
+        // --- Admin / test tools -------------------------------------------
+
+        /// <summary>Admin: spawn walkers immediately, using the current wave's health.</summary>
+        public void DebugSpawnWalkers(int count)
+        {
+            int wave = Mathf.Max(1, _wave);
+            for (int i = 0; i < count; i++) _spawner.SpawnWalker(WalkerHealth(wave), reward: 5, livesCost: 1);
+        }
+
+        /// <summary>Admin: make the next Start Wave begin at this wave number.</summary>
+        public void DebugSetNextWave(int wave)
+        {
+            _wave = Mathf.Max(0, wave - 1);
+            _announcedClear = _wave; // suppress the "survived" toast for the skipped waves
+        }
+
+        /// <summary>Admin: spawn all remaining walkers of the current wave at once.</summary>
+        public void DebugFinishWaveSpawn()
+        {
+            while (_remainingToSpawn > 0)
+            {
+                _spawner.SpawnWalker(WalkerHealth(Mathf.Max(1, _wave)), reward: 5, livesCost: 1);
+                _remainingToSpawn--;
+            }
+        }
+
         void Update()
         {
             if (_remainingToSpawn > 0)

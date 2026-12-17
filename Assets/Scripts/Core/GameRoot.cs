@@ -142,6 +142,18 @@ namespace Towerslop
                 if (wave == 10) hud.ShowMessage("You survived wave 10!");
             };
 
+            hud.AdminSpawnEnemiesPressed += count => waves.DebugSpawnWalkers(count);
+            hud.AdminKillAllPressed += spawner.KillAll;
+            hud.AdminDeleteTurretsPressed += build.DeleteAllTurrets;
+            hud.AdminAddMoneyPressed += amount => economy.Add(amount);
+            hud.AdminSetLivesPressed += lives => economy.SetLives(lives);
+            hud.AdminSetNextWavePressed += wave =>
+            {
+                waves.DebugSetNextWave(wave);
+                hud.SetStats(economy.Lives, economy.Money, waves.Wave);
+            };
+            hud.AdminFinishWavePressed += waves.DebugFinishWaveSpawn;
+
             economy.Changed += () =>
             {
                 hud.SetStats(economy.Lives, economy.Money, waves.Wave);

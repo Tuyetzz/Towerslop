@@ -34,7 +34,7 @@ Because of the `sceneLoaded` hook, the game-over **Restart** button just reloads
 | | `TurretBehaviour.cs` | Target selection (closest to exit in range), shooting, tracer line |
 | `Scripts/CameraControl` | `CameraRig.cs` | Fixed 58° camera, drag pan, pinch/wheel zoom |
 | `Scripts/Input` | `TouchInput.cs` | Tap / drag / pinch / wheel from the new Input System |
-| `Scripts/UI` | `GameHud.cs` | Runtime-built uGUI: stats, pause/speed, turret buttons, selection, start wave, game over |
+| `Scripts/UI` | `GameHud.cs` | Runtime-built uGUI: stats, pause/speed, turret buttons, selection, start wave, admin modal, game over |
 | `Scripts/Visuals` | `MatFactory.cs` | Shared flat-colour materials |
 | | `LineOutline.cs` | Square cell outlines + range rings (LineRenderer) |
 | | `PathLine.cs` | Debug dotted route line with arrows (single mesh) |
@@ -105,29 +105,45 @@ Rules run on **both taps** (preview and confirm), so an enemy that walked into t
 ## 10. Time controls
 
 - Top-right buttons: **Pause/Resume** (`Time.timeScale = 0`) and **1x/2x**. Input and building keep working while paused (plan rule).
-- Research uses scaled time, so pausing freezes enemies, waves and firing; toasts use unscaled time.
+- Firing uses scaled time, so pausing freezes enemies, waves and shooting; toasts use unscaled time.
 
-## 11. Enemies on the route
+## 11. Admin / test tools
+
+The **Admin** button (top right, next to Pause/1x) opens a test modal that changes the live run. It blocks map input while open.
+
+| Section | Actions |
+|---|---|
+| Enemies | Spawn 1 / 5 / 20 immediately at the current wave's health; **Kill all** |
+| Wave | **Finish wave** (spawn the rest of this wave at once); **Next wave = 5 / 10** (Start Wave then begins at that number) |
+| Turrets | **Delete all** (removes every tower, recomputes routes, no refund) |
+| Money | +$100 / +$500 |
+| Lives | Set to 1 / 5 / 20 / 0 (0 ends the run immediately — quickest game-over test) |
+
+Typical losing test: **Lives = 1** → **Delete all** → Start wave → let one walker escape → game over → Restart.
+
+Wire-up: `GameHud` raises `Admin*` events; `GameRoot` forwards them to `WaveManager.Debug*()`, `EnemySpawner.KillAll()`, `BuildController.DeleteAllTurrets()` and `Economy`.
+
+## 12. Enemies on the route
 
 - `EnemyWalker` (the Walker): 1.3 squares/s, orthogonal moves only, red cube.
 - Movement is cell→cell interpolation; at each arrival it re-chooses its next cell from the distance field, which is where rerouting happens.
 - Reaching the exit despawns it and takes a life. `EnemySpawner.Alive` is the source of truth placement rules check.
 
-## 12. Camera
+## 13. Camera
 
 - Fixed 58° tilt, yaw 0, never rotates.
 - Drag pans "ground-follow" style (the point under your finger stays under it), clamped to the grid.
 - Pinch (touch) or wheel (editor) zooms, clamped between 0.42× and 1.45× of the fit distance.
 - The camera auto-fits the whole grid (plus HUD margin at the bottom) on start and on aspect change.
 
-## 13. Input & UI
+## 14. Input & UI
 
 - Project uses the **new Input System only** (`activeInputHandler: 1`). `TouchInput` reads `Mouse`/`Touchscreen` directly.
 - Tap vs drag: movement over ~3.5 % of screen height becomes a drag; a clean press+release is a tap. Pinch cancels taps.
 - Taps that **start over UI** are ignored — every HUD panel registers its rect with `GameHud.IsScreenPointOverUi` (bottom bar, selection panel, start wave, pause/speed, game-over overlay).
 - HUD is built at runtime (uGUI, 1920×1080 reference, Screen Space Overlay), legacy `Text` with the builtin font, no external UI assets.
 
-## 14. Visuals & performance decisions
+## 15. Visuals & performance decisions
 
 - Everything is Unity primitives with flat colours, **no shadows** (directional light shadows off, flat ambient).
 - `MatFactory` shares one opaque material per colour; line materials are cheap instances; enemies share one material.
@@ -135,7 +151,7 @@ Rules run on **both taps** (preview and confirm), so an enemy that walked into t
 - Routes recompute only on build/sell — never per frame.
 - Not done yet (milestone 5/6): object pooling for enemies/tracers, pooling for toasts/rings.
 
-## 15. How to run / test
+## 16. How to run / test
 
 **Editor:** open `Assets/Scenes/SampleScene`, press Play. Mouse click = tap, wheel = zoom, drag = pan.
 
@@ -152,8 +168,9 @@ Milestone 4 fun-test checklist:
 7. Pause freezes everything but still lets you build; Resume/2x work.
 8. Reach wave 10 → "You survived wave 10!".
 9. Lose all 20 lives → Game over overlay → Restart rebuilds the run.
+10. Admin button → modal opens over the board; **Lives = 1**, **Delete all**, **Spawn 20** → the losing path is reachable in seconds; **Kill all** and **+$500** also work.
 
-## 16. What comes next (milestone 5)
+## 17. What comes next (milestone 5)
 
 - Open the other three turrets (freezer slow, missile splash, railgun burst), add runners/tanks/boss, upgrades (two per turret), selling for 70 %.
 - Hooks in place: `TurretBehaviour` per-type behaviour, `TurretCatalog` numbers, `EnemyWalker` speed/health fields, wave composition in `WaveManager`.

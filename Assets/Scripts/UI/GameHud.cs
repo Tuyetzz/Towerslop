@@ -23,6 +23,14 @@ namespace Towerslop.UI
         public event Action SpeedPressed;
         public event Action RestartPressed;
 
+        public event Action<int> AdminSpawnEnemiesPressed;
+        public event Action AdminKillAllPressed;
+        public event Action AdminDeleteTurretsPressed;
+        public event Action<int> AdminAddMoneyPressed;
+        public event Action<int> AdminSetLivesPressed;
+        public event Action<int> AdminSetNextWavePressed;
+        public event Action AdminFinishWavePressed;
+
         static readonly Color PanelColor = new Color(0.05f, 0.07f, 0.11f, 0.88f);
         static readonly Color FrameIdle = new Color(0.14f, 0.16f, 0.21f, 1f);
         static readonly Color FrameActive = new Color(1f, 0.85f, 0.3f, 1f);
@@ -38,6 +46,7 @@ namespace Towerslop.UI
         RectTransform _selectionPanel;
         GameObject _cancelButton;
         GameObject _gameOverPanel;
+        GameObject _adminPanel;
         Text _stats;
         Text _hint;
         Text _toast;
@@ -71,6 +80,7 @@ namespace Towerslop.UI
             BuildSelectionPanel(canvasGo.transform);
             BuildStartWaveButton(canvasGo.transform);
             BuildHintAndToast(canvasGo.transform);
+            BuildAdminPanel(canvasGo.transform);
             BuildGameOverPanel(canvasGo.transform);
         }
 
@@ -174,6 +184,11 @@ namespace Towerslop.UI
                 () => SpeedPressed?.Invoke());
             _speedLabel = speed.GetComponentInChildren<Text>();
             _uiRects.Add(speed);
+
+            var admin = MakeButton(parent, "Admin", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-324f, -16f), new Vector2(130f, 78f), SmallButtonColor, "Admin", 26,
+                () => _adminPanel.SetActive(true));
+            _uiRects.Add(admin);
         }
 
         void BuildBottomBar(Transform parent)
@@ -197,8 +212,8 @@ namespace Towerslop.UI
             var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.spacing = 14f;
             layout.childAlignment = TextAnchor.MiddleLeft;
-            layout.childControlWidth = false;
-            layout.childControlHeight = false;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
 
@@ -284,6 +299,120 @@ namespace Towerslop.UI
                 new Vector2(-16f, 186f), new Vector2(240f, 96f), StartWaveColor, "Start wave", 30,
                 () => StartWavePressed?.Invoke());
             _uiRects.Add(button);
+        }
+
+        void BuildAdminPanel(Transform parent)
+        {
+            var overlay = NewRect("Admin", parent);
+            overlay.anchorMin = Vector2.zero;
+            overlay.anchorMax = Vector2.one;
+            overlay.offsetMin = Vector2.zero;
+            overlay.offsetMax = Vector2.zero;
+            var dim = overlay.gameObject.AddComponent<Image>();
+            dim.color = new Color(0.02f, 0.03f, 0.05f, 0.72f);
+            _uiRects.Add(overlay);
+
+            var panel = NewRect("AdminPanel", overlay);
+            panel.anchorMin = new Vector2(0.5f, 0.5f);
+            panel.anchorMax = new Vector2(0.5f, 0.5f);
+            panel.pivot = new Vector2(0.5f, 0.5f);
+            panel.anchoredPosition = Vector2.zero;
+            panel.sizeDelta = new Vector2(980f, 720f);
+            var background = panel.gameObject.AddComponent<Image>();
+            background.color = new Color(0.06f, 0.08f, 0.13f, 0.98f);
+
+            var title = MakeText(panel, "Admin / test tools", 32, Color.white, TextAnchor.MiddleCenter);
+            title.fontStyle = FontStyle.Bold;
+            var titleRect = title.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -14f);
+            titleRect.sizeDelta = new Vector2(-180f, 44f);
+
+            MakeButton(panel, "Close", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-14f, -14f), new Vector2(72f, 62f), DeleteColor, "X", 30,
+                () => _adminPanel.SetActive(false));
+
+            var row0 = MakeAdminRow(panel, 0, "Enemies");
+            AdminAction(row0, "Spawn 1", 150f, SmallButtonColor, () => AdminSpawnEnemiesPressed?.Invoke(1));
+            AdminAction(row0, "Spawn 5", 150f, SmallButtonColor, () => AdminSpawnEnemiesPressed?.Invoke(5));
+            AdminAction(row0, "Spawn 20", 160f, SmallButtonColor, () => AdminSpawnEnemiesPressed?.Invoke(20));
+            AdminAction(row0, "Kill all", 160f, DeleteColor, () => AdminKillAllPressed?.Invoke());
+
+            var row1 = MakeAdminRow(panel, 1, "Wave");
+            AdminAction(row1, "Finish wave", 190f, SmallButtonColor, () => AdminFinishWavePressed?.Invoke());
+            AdminAction(row1, "Next wave = 5", 190f, SmallButtonColor, () => AdminSetNextWavePressed?.Invoke(5));
+            AdminAction(row1, "Next wave = 10", 200f, SmallButtonColor, () => AdminSetNextWavePressed?.Invoke(10));
+
+            var row2 = MakeAdminRow(panel, 2, "Turrets");
+            AdminAction(row2, "Delete all", 190f, DeleteColor, () => AdminDeleteTurretsPressed?.Invoke());
+
+            var row3 = MakeAdminRow(panel, 3, "Money");
+            AdminAction(row3, "+$100", 150f, SmallButtonColor, () => AdminAddMoneyPressed?.Invoke(100));
+            AdminAction(row3, "+$500", 150f, SmallButtonColor, () => AdminAddMoneyPressed?.Invoke(500));
+
+            var row4 = MakeAdminRow(panel, 4, "Lives");
+            AdminAction(row4, "Lives = 1", 150f, SmallButtonColor, () => AdminSetLivesPressed?.Invoke(1));
+            AdminAction(row4, "Lives = 5", 150f, SmallButtonColor, () => AdminSetLivesPressed?.Invoke(5));
+            AdminAction(row4, "Lives = 20", 160f, SmallButtonColor, () => AdminSetLivesPressed?.Invoke(20));
+            AdminAction(row4, "Lives = 0", 150f, DeleteColor, () => AdminSetLivesPressed?.Invoke(0));
+
+            var note = MakeText(panel, "Changes apply to the live run immediately.", 20,
+                new Color(0.65f, 0.7f, 0.78f), TextAnchor.MiddleCenter);
+            var noteRect = note.rectTransform;
+            noteRect.anchorMin = new Vector2(0f, 0f);
+            noteRect.anchorMax = new Vector2(1f, 0f);
+            noteRect.pivot = new Vector2(0.5f, 0f);
+            noteRect.anchoredPosition = new Vector2(0f, 12f);
+            noteRect.sizeDelta = new Vector2(0f, 28f);
+
+            _adminPanel = overlay.gameObject;
+            _adminPanel.SetActive(false);
+        }
+
+        RectTransform MakeAdminRow(Transform panel, int index, string label)
+        {
+            var row = NewRect("Row " + index, panel);
+            row.anchorMin = new Vector2(0f, 1f);
+            row.anchorMax = new Vector2(1f, 1f);
+            row.pivot = new Vector2(0.5f, 1f);
+            row.anchoredPosition = new Vector2(0f, -(72f + index * 106f));
+            row.sizeDelta = new Vector2(-32f, 92f);
+
+            var rowLabel = MakeText(row, label, 26, new Color(0.78f, 0.82f, 0.9f), TextAnchor.MiddleLeft);
+            rowLabel.fontStyle = FontStyle.Bold;
+            var labelRect = rowLabel.rectTransform;
+            labelRect.anchorMin = new Vector2(0f, 0f);
+            labelRect.anchorMax = new Vector2(0f, 1f);
+            labelRect.pivot = new Vector2(0f, 0.5f);
+            labelRect.sizeDelta = new Vector2(200f, 0f);
+            labelRect.anchoredPosition = Vector2.zero;
+
+            var buttons = NewRect("Buttons", row);
+            buttons.anchorMin = Vector2.zero;
+            buttons.anchorMax = Vector2.one;
+            buttons.offsetMin = new Vector2(204f, 4f);
+            buttons.offsetMax = new Vector2(0f, -4f);
+
+            var layout = buttons.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 12f;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            return buttons;
+        }
+
+        void AdminAction(RectTransform buttonsRow, string label, float width, Color color, Action action)
+        {
+            var rect = MakeButton(buttonsRow, label, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(width, 84f), color, label, 24, action);
+            var element = rect.gameObject.AddComponent<LayoutElement>();
+            element.preferredWidth = width;
+            element.preferredHeight = 84f;
         }
 
         void BuildHintAndToast(Transform parent)
